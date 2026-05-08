@@ -1,80 +1,89 @@
-# Load Balancer — Consistent Hashing (Node.js/Express)
+﻿# Load Balancer
 
-A backend load balancer implementing **Consistent Hashing** with weighted routing,
-health checks, rate limiting, and a metrics dashboard.
+This is my lightweight load balancer prototype built with Node.js and Express. It uses consistent hashing to route requests to backend nodes, handles node health status, applies basic rate limiting, and exposes a small metrics set.
 
-## Setup
+## Getting started
 
 ```bash
-# 1. Clone / create the project folder
 cd load-balancer
-
-# 2. Install dependencies
 npm install
-
-# 3. Start the server
 npm start
+```
 
-# Or with auto-reload during development
+For development with auto-reload:
+
+```bash
 npm run dev
 ```
 
-Server runs at: `http://localhost:3000`
+The server listens on `http://localhost:3000`.
 
 ---
 
-## API Endpoints
+## Available endpoints
 
 ### POST `/route`
-Route an IP to a node. Omit `ip` to auto-generate one.
-```json
-POST /route
-Body: { "ip": "192.168.1.100" }
+Route a request to a backend node.
 
-Response: { "ip": "192.168.1.100", "routedTo": "Node-A", "timestamp": "..." }
+Request body example:
+
+```json
+{ "ip": "192.168.1.100" }
+```
+
+If `ip` is omitted, the endpoint will generate one automatically.
+
+Response example:
+
+```json
+{ "ip": "192.168.1.100", "routedTo": "Node-A", "timestamp": "..." }
 ```
 
 ### POST `/simulate`
-Simulate N random requests.
+Send a batch of simulated requests.
+
+Request body:
+
 ```json
-POST /simulate
-Body: { "count": 10 }
+{ "count": 10 }
 ```
 
 ### GET `/metrics`
-View request distribution and recent logs.
+Returns request distribution data and recent routing events.
 
 ### GET `/health`
-View which nodes are healthy/unhealthy.
+Shows current health status for each backend node.
 
 ### PUT `/health/:node`
-Toggle a node's health.
+Update a node's health.
+
+Request body example:
+
 ```json
-PUT /health/Node-B
-Body: { "healthy": false }
+{ "healthy": false }
 ```
 
 ### GET `/nodes`
-List all nodes and ring info.
+Returns node details and the current ring information.
 
 ---
 
-## Algorithm: Consistent Hashing
+## How it works
 
-- Each node is placed at **10 × weight** virtual points on a 0–999 ring
-- An incoming IP is hashed to a ring position
-- It is routed to the **nearest node clockwise** on the ring
-- Same IP → same node, even if other nodes are added/removed
-- If a node is **unhealthy**, the next healthy node on the ring is used (fallback)
+I used consistent hashing to distribute traffic across the ring. Each node is assigned virtual points based on its weight, then requests are mapped to the nearest node in clockwise order.
 
-## Weighted Routing (default)
+That makes routing stable: the same IP typically lands on the same node, and if a node is marked unhealthy, the balancer moves to the next healthy candidate.
 
-| Node   | Weight | Approx. Traffic Share |
-|--------|--------|-----------------------|
-| Node-A | 3      | ~50%                  |
-| Node-B | 2      | ~33%                  |
-| Node-C | 1      | ~17%                  |
+## Routing weights
 
-## Rate Limiting
-Each IP is limited to **5 requests per 10 seconds**.
-Exceeding this returns HTTP `429 Too Many Requests`.
+By default the nodes are weighted like this:
+
+| Node   | Weight | Approximate share |
+|--------|--------|-------------------|
+| Node-A | 3      | ~50%              |
+| Node-B | 2      | ~33%              |
+| Node-C | 1      | ~17%              |
+
+## Rate limiting
+
+A single IP can make up to **5 requests every 10 seconds**. If it exceeds that, the API returns `429 Too Many Requests`.
